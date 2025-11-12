@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 indicator("Advanced Multi-Indicator Trading System", shorttitle="AMITS", overlay=true, max_bars_back=500)
 
 // ================================
@@ -235,41 +235,38 @@ if barstate.islast
 
     // Trend
     table.cell(dashboard, 0, 1, "Trend", text_color=color.white)
-    table.cell(dashboard, 1, 1, strongUptrend ? "BULLISH" : strongDowntrend ? "BEARISH" : "NEUTRAL",
-               bgcolor=strongUptrend ? color.new(color.green, 70) : strongDowntrend ? color.new(color.red, 70) : color.new(color.gray, 70),
-               text_color=color.white)
+    trendText = strongUptrend ? "BULLISH" : strongDowntrend ? "BEARISH" : "NEUTRAL"
+    trendColor = strongUptrend ? color.new(color.green, 70) : strongDowntrend ? color.new(color.red, 70) : color.new(color.gray, 70)
+    table.cell(dashboard, 1, 1, trendText, bgcolor=trendColor, text_color=color.white)
 
     // RSI
     table.cell(dashboard, 0, 2, "RSI", text_color=color.white)
-    table.cell(dashboard, 1, 2, str.tostring(math.round(rsi, 2)),
-               bgcolor=rsiOverbought ? color.new(color.red, 70) : rsiOversold ? color.new(color.green, 70) : color.new(color.gray, 70),
-               text_color=color.white)
+    rsiColor = rsiOverbought ? color.new(color.red, 70) : rsiOversold ? color.new(color.green, 70) : color.new(color.gray, 70)
+    table.cell(dashboard, 1, 2, str.tostring(math.round(rsi, 2)), bgcolor=rsiColor, text_color=color.white)
 
     // MACD
     table.cell(dashboard, 0, 3, "MACD", text_color=color.white)
-    table.cell(dashboard, 1, 3, macdBullish ? "BULLISH" : "BEARISH",
-               bgcolor=macdBullish ? color.new(color.green, 70) : color.new(color.red, 70),
-               text_color=color.white)
+    macdColor = macdBullish ? color.new(color.green, 70) : color.new(color.red, 70)
+    table.cell(dashboard, 1, 3, macdBullish ? "BULLISH" : "BEARISH", bgcolor=macdColor, text_color=color.white)
 
     // Supertrend
     table.cell(dashboard, 0, 4, "Supertrend", text_color=color.white)
-    table.cell(dashboard, 1, 4, supertrendBullish ? "BULLISH" : "BEARISH",
-               bgcolor=supertrendBullish ? color.new(color.green, 70) : color.new(color.red, 70),
-               text_color=color.white)
+    stColor = supertrendBullish ? color.new(color.green, 70) : color.new(color.red, 70)
+    table.cell(dashboard, 1, 4, supertrendBullish ? "BULLISH" : "BEARISH", bgcolor=stColor, text_color=color.white)
 
     // Volume
     table.cell(dashboard, 0, 5, "Volume", text_color=color.white)
-    table.cell(dashboard, 1, 5, volumeSpike ? "HIGH" : highVolume ? "ABOVE AVG" : "LOW",
-               bgcolor=volumeSpike ? color.new(color.yellow, 70) : highVolume ? color.new(color.green, 70) : color.new(color.gray, 70),
-               text_color=color.white)
+    volText = volumeSpike ? "HIGH" : highVolume ? "ABOVE AVG" : "LOW"
+    volColor = volumeSpike ? color.new(color.yellow, 70) : highVolume ? color.new(color.green, 70) : color.new(color.gray, 70)
+    table.cell(dashboard, 1, 5, volText, bgcolor=volColor, text_color=color.white)
 
     // Position
     table.cell(dashboard, 0, 6, "Position", text_color=color.white)
-    table.cell(dashboard, 1, 6, currentPosition == "long" ? "LONG" : currentPosition == "short" ? "SHORT" : "NONE",
-               bgcolor=currentPosition == "long" ? color.new(color.green, 70) : currentPosition == "short" ? color.new(color.red, 70) : color.new(color.gray, 70),
-               text_color=color.white)
+    posText = currentPosition == "long" ? "LONG" : currentPosition == "short" ? "SHORT" : "NONE"
+    posColor = currentPosition == "long" ? color.new(color.green, 70) : currentPosition == "short" ? color.new(color.red, 70) : color.new(color.gray, 70)
+    table.cell(dashboard, 1, 6, posText, bgcolor=posColor, text_color=color.white)
 
     // Confirmations
     table.cell(dashboard, 0, 7, "Buy/Sell Score", text_color=color.white)
-    table.cell(dashboard, 1, 7, str.tostring(buyConfirmations) + " / " + str.tostring(sellConfirmations),
-               text_color=color.white)
+    scoreText = str.tostring(buyConfirmations) + " / " + str.tostring(sellConfirmations)
+    table.cell(dashboard, 1, 7, scoreText, text_color=color.white)
