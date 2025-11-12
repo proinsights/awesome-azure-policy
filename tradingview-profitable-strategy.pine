@@ -1,0 +1,275 @@
+//@version=5
+indicator("Advanced Multi-Indicator Trading System", shorttitle="AMITS", overlay=true, max_bars_back=500)
+
+// ================================
+// DISCLAIMER
+// ================================
+// This script is for EDUCATIONAL PURPOSES ONLY
+// Past performance does not guarantee future results
+// Trading involves significant risk - only trade with money you can afford to lose
+// Always backtest thoroughly before using with real money
+// ================================
+
+// ================================
+// INPUT PARAMETERS
+// ================================
+
+// Trend Indicators
+emaFastLength = input.int(9, "Fast EMA Length", minval=1, group="Trend Settings")
+emaSlowLength = input.int(21, "Slow EMA Length", minval=1, group="Trend Settings")
+ema200Length = input.int(200, "Long-term EMA Length", minval=1, group="Trend Settings")
+
+// Supertrend
+stMultiplier = input.float(3.0, "Supertrend Multiplier", minval=0.1, step=0.1, group="Trend Settings")
+stPeriod = input.int(10, "Supertrend Period", minval=1, group="Trend Settings")
+
+// RSI Settings
+rsiLength = input.int(14, "RSI Length", minval=1, group="Momentum Settings")
+rsiOverbought = input.int(70, "RSI Overbought", minval=50, maxval=100, group="Momentum Settings")
+rsiOversold = input.int(30, "RSI Oversold", minval=0, maxval=50, group="Momentum Settings")
+
+// MACD Settings
+macdFast = input.int(12, "MACD Fast Length", minval=1, group="Momentum Settings")
+macdSlow = input.int(26, "MACD Slow Length", minval=1, group="Momentum Settings")
+macdSignal = input.int(9, "MACD Signal Length", minval=1, group="Momentum Settings")
+
+// Volume Settings
+volumeMALength = input.int(20, "Volume MA Length", minval=1, group="Volume Settings")
+volumeMultiplier = input.float(1.5, "Volume Spike Multiplier", minval=1.0, step=0.1, group="Volume Settings")
+
+// Risk Management
+riskRewardRatio = input.float(2.0, "Risk/Reward Ratio", minval=0.5, step=0.5, group="Risk Management")
+atrLength = input.int(14, "ATR Length for Stop Loss", minval=1, group="Risk Management")
+atrMultiplier = input.float(1.5, "ATR Multiplier for Stop Loss", minval=0.1, step=0.1, group="Risk Management")
+
+// Signal Filters
+useEMA200Filter = input.bool(true, "Use EMA 200 Trend Filter", group="Signal Filters")
+useVolumeFilter = input.bool(true, "Use Volume Confirmation", group="Signal Filters")
+useMultipleConfirmation = input.bool(true, "Require Multiple Confirmations", group="Signal Filters")
+
+// ================================
+// INDICATOR CALCULATIONS
+// ================================
+
+// Moving Averages
+emaFast = ta.ema(close, emaFastLength)
+emaSlow = ta.ema(close, emaSlowLength)
+ema200 = ta.ema(close, ema200Length)
+
+// Supertrend
+[supertrendValue, supertrendDirection] = ta.supertrend(stMultiplier, stPeriod)
+supertrendBullish = supertrendDirection < 0
+supertrendBearish = supertrendDirection > 0
+
+// RSI
+rsi = ta.rsi(close, rsiLength)
+rsiOversoldCondition = rsi < rsiOversold
+rsiOverboughtCondition = rsi > rsiOverbought
+rsiNeutral = rsi > rsiOversold and rsi < rsiOverbought
+
+// MACD
+[macdLine, signalLine, histogram] = ta.macd(close, macdFast, macdSlow, macdSignal)
+macdBullish = macdLine > signalLine
+macdBearish = macdLine < signalLine
+macdCrossUp = ta.crossover(macdLine, signalLine)
+macdCrossDown = ta.crossunder(macdLine, signalLine)
+
+// Volume Analysis
+volumeMA = ta.sma(volume, volumeMALength)
+volumeSpike = volume > volumeMA * volumeMultiplier
+highVolume = volume > volumeMA
+
+// ATR for Stop Loss
+atr = ta.atr(atrLength)
+
+// Price Action
+bullishCandle = close > open
+bearishCandle = close < open
+
+// ================================
+// TREND DETERMINATION
+// ================================
+
+// Primary Trend
+primaryUptrend = emaFast > emaSlow
+primaryDowntrend = emaFast < emaSlow
+
+// Long-term Trend Filter
+longTermUptrend = close > ema200
+longTermDowntrend = close < ema200
+
+// Combined Trend Strength
+strongUptrend = primaryUptrend and supertrendBullish and (not useEMA200Filter or longTermUptrend)
+strongDowntrend = primaryDowntrend and supertrendBearish and (not useEMA200Filter or longTermDowntrend)
+
+// ================================
+// SIGNAL GENERATION
+// ================================
+
+// Buy Signal Components
+emaCrossUp = ta.crossover(emaFast, emaSlow)
+priceAboveSupertrend = close > supertrendValue and supertrendBullish
+rsiRecovery = rsi > 50 or rsiOversoldCondition[1]
+bullishMomentum = macdBullish or macdCrossUp
+
+// Sell Signal Components
+emaCrossDown = ta.crossunder(emaFast, emaSlow)
+priceBelowSupertrend = close < supertrendValue and supertrendBearish
+rsiFalling = rsi < 50 or rsiOverboughtCondition[1]
+bearishMomentum = macdBearish or macdCrossDown
+
+// Count Confirmations
+buyConfirmations = 0
+buyConfirmations := buyConfirmations + (primaryUptrend ? 1 : 0)
+buyConfirmations := buyConfirmations + (supertrendBullish ? 1 : 0)
+buyConfirmations := buyConfirmations + (macdBullish ? 1 : 0)
+buyConfirmations := buyConfirmations + (rsiRecovery ? 1 : 0)
+buyConfirmations := buyConfirmations + ((not useVolumeFilter or highVolume) ? 1 : 0)
+
+sellConfirmations = 0
+sellConfirmations := sellConfirmations + (primaryDowntrend ? 1 : 0)
+sellConfirmations := sellConfirmations + (supertrendBearish ? 1 : 0)
+sellConfirmations := sellConfirmations + (macdBearish ? 1 : 0)
+sellConfirmations := sellConfirmations + (rsiFalling ? 1 : 0)
+sellConfirmations := sellConfirmations + ((not useVolumeFilter or highVolume) ? 1 : 0)
+
+// Minimum confirmations required
+minConfirmations = useMultipleConfirmation ? 4 : 3
+
+// Final Buy Signal
+buySignal = strongUptrend and
+            (emaCrossUp or (priceAboveSupertrend and macdCrossUp)) and
+            not rsiOverboughtCondition and
+            buyConfirmations >= minConfirmations and
+            bullishCandle
+
+// Final Sell Signal
+sellSignal = strongDowntrend and
+             (emaCrossDown or (priceBelowSupertrend and macdCrossDown)) and
+             not rsiOversoldCondition and
+             sellConfirmations >= minConfirmations and
+             bearishCandle
+
+// ================================
+// RISK MANAGEMENT LEVELS
+// ================================
+
+var float entryPrice = na
+var float stopLoss = na
+var float takeProfit = na
+var string currentPosition = "none"
+
+// Calculate levels on new signals
+if buySignal and currentPosition != "long"
+    entryPrice := close
+    stopLoss := close - (atr * atrMultiplier)
+    takeProfit := close + (atr * atrMultiplier * riskRewardRatio)
+    currentPosition := "long"
+
+if sellSignal and currentPosition != "short"
+    entryPrice := close
+    stopLoss := close + (atr * atrMultiplier)
+    takeProfit := close - (atr * atrMultiplier * riskRewardRatio)
+    currentPosition := "short"
+
+// Exit conditions
+if currentPosition == "long" and (close <= stopLoss or close >= takeProfit or sellSignal)
+    currentPosition := "none"
+    entryPrice := na
+    stopLoss := na
+    takeProfit := na
+
+if currentPosition == "short" and (close >= stopLoss or close <= takeProfit or buySignal)
+    currentPosition := "none"
+    entryPrice := na
+    stopLoss := na
+    takeProfit := na
+
+// ================================
+// PLOTTING
+// ================================
+
+// Moving Averages
+plot(emaFast, "Fast EMA", color=color.new(color.blue, 0), linewidth=2)
+plot(emaSlow, "Slow EMA", color=color.new(color.orange, 0), linewidth=2)
+plot(ema200, "EMA 200", color=color.new(color.gray, 0), linewidth=3)
+
+// Supertrend
+plot(supertrendValue, "Supertrend", color=supertrendBullish ? color.green : color.red, linewidth=2)
+
+// Buy/Sell Signals
+plotshape(buySignal, "Buy Signal", shape.triangleup, location.belowbar, color.new(color.green, 0), size=size.normal)
+plotshape(sellSignal, "Sell Signal", shape.triangledown, location.abovebar, color.new(color.red, 0), size=size.normal)
+
+// Risk Management Levels
+plot(currentPosition == "long" ? stopLoss : na, "Long Stop Loss", color=color.new(color.red, 0), linewidth=2, style=plot.style_circles)
+plot(currentPosition == "long" ? takeProfit : na, "Long Take Profit", color=color.new(color.green, 0), linewidth=2, style=plot.style_circles)
+plot(currentPosition == "short" ? stopLoss : na, "Short Stop Loss", color=color.new(color.red, 0), linewidth=2, style=plot.style_circles)
+plot(currentPosition == "short" ? takeProfit : na, "Short Take Profit", color=color.new(color.green, 0), linewidth=2, style=plot.style_circles)
+
+// Background coloring for trend
+bgcolor(strongUptrend ? color.new(color.green, 95) : na)
+bgcolor(strongDowntrend ? color.new(color.red, 95) : na)
+
+// ================================
+// ALERTS
+// ================================
+
+alertcondition(buySignal, "Buy Signal Alert", "BUY: Strong uptrend detected with multiple confirmations!")
+alertcondition(sellSignal, "Sell Signal Alert", "SELL: Strong downtrend detected with multiple confirmations!")
+alertcondition(currentPosition == "long" and close <= stopLoss, "Stop Loss Hit (Long)", "ALERT: Long position stop loss triggered!")
+alertcondition(currentPosition == "long" and close >= takeProfit, "Take Profit Hit (Long)", "SUCCESS: Long position take profit reached!")
+alertcondition(currentPosition == "short" and close >= stopLoss, "Stop Loss Hit (Short)", "ALERT: Short position stop loss triggered!")
+alertcondition(currentPosition == "short" and close <= takeProfit, "Take Profit Hit (Short)", "SUCCESS: Short position take profit reached!")
+
+// ================================
+// DASHBOARD (Optional Info Display)
+// ================================
+
+var table dashboard = table.new(position.top_right, 2, 8, border_width=1)
+
+if barstate.islast
+    // Header
+    table.cell(dashboard, 0, 0, "Indicator", bgcolor=color.new(color.gray, 70), text_color=color.white)
+    table.cell(dashboard, 1, 0, "Status", bgcolor=color.new(color.gray, 70), text_color=color.white)
+
+    // Trend
+    table.cell(dashboard, 0, 1, "Trend", text_color=color.white)
+    table.cell(dashboard, 1, 1, strongUptrend ? "BULLISH" : strongDowntrend ? "BEARISH" : "NEUTRAL",
+               bgcolor=strongUptrend ? color.new(color.green, 70) : strongDowntrend ? color.new(color.red, 70) : color.new(color.gray, 70),
+               text_color=color.white)
+
+    // RSI
+    table.cell(dashboard, 0, 2, "RSI", text_color=color.white)
+    table.cell(dashboard, 1, 2, str.tostring(math.round(rsi, 2)),
+               bgcolor=rsiOverbought ? color.new(color.red, 70) : rsiOversold ? color.new(color.green, 70) : color.new(color.gray, 70),
+               text_color=color.white)
+
+    // MACD
+    table.cell(dashboard, 0, 3, "MACD", text_color=color.white)
+    table.cell(dashboard, 1, 3, macdBullish ? "BULLISH" : "BEARISH",
+               bgcolor=macdBullish ? color.new(color.green, 70) : color.new(color.red, 70),
+               text_color=color.white)
+
+    // Supertrend
+    table.cell(dashboard, 0, 4, "Supertrend", text_color=color.white)
+    table.cell(dashboard, 1, 4, supertrendBullish ? "BULLISH" : "BEARISH",
+               bgcolor=supertrendBullish ? color.new(color.green, 70) : color.new(color.red, 70),
+               text_color=color.white)
+
+    // Volume
+    table.cell(dashboard, 0, 5, "Volume", text_color=color.white)
+    table.cell(dashboard, 1, 5, volumeSpike ? "HIGH" : highVolume ? "ABOVE AVG" : "LOW",
+               bgcolor=volumeSpike ? color.new(color.yellow, 70) : highVolume ? color.new(color.green, 70) : color.new(color.gray, 70),
+               text_color=color.white)
+
+    // Position
+    table.cell(dashboard, 0, 6, "Position", text_color=color.white)
+    table.cell(dashboard, 1, 6, currentPosition == "long" ? "LONG" : currentPosition == "short" ? "SHORT" : "NONE",
+               bgcolor=currentPosition == "long" ? color.new(color.green, 70) : currentPosition == "short" ? color.new(color.red, 70) : color.new(color.gray, 70),
+               text_color=color.white)
+
+    // Confirmations
+    table.cell(dashboard, 0, 7, "Buy/Sell Score", text_color=color.white)
+    table.cell(dashboard, 1, 7, str.tostring(buyConfirmations) + " / " + str.tostring(sellConfirmations),
+               text_color=color.white)
